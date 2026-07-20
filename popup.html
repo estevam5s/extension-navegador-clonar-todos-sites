@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibeCloner</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* ── VibeCloner visual identity — blue & white ── */
+  :root {
+    --vc-blue:       #2f80ff;
+    --vc-blue-bright:#3b93ff;
+    --vc-blue-deep:  #1560e8;
+    --vc-blue-dark:  #0b48c0;
+    --vc-navy:       #0b1b3a;
+    --vc-ink:        #16233d;
+    --vc-muted:      #6b7688;
+    --vc-bg:         #ffffff;
+    --vc-bg-soft:    #f4f7fe;
+    --vc-line:       #e4eaf3;
+  }
+
+  body {
+    width: 340px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background:
+      radial-gradient(circle at 50% -10%, rgba(47,128,255,0.10), transparent 42%),
+      var(--vc-bg);
+    color: var(--vc-ink);
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  .header {
+    padding: 14px 16px 13px;
+    border-bottom: 1px solid var(--vc-line);
+    background: linear-gradient(180deg, #f7faff 0%, #ffffff 100%);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .header::before {
+    content: '';
+    position: absolute;
+    top: -34px; right: -30px;
+    width: 130px; height: 130px;
+    background: radial-gradient(circle, rgba(47,128,255,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .header::after {
+    content: '';
+    position: absolute;
+    right: 16px;
+    bottom: 0;
+    left: 16px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--vc-blue), transparent);
+    box-shadow: 0 0 8px rgba(47,128,255,0.4);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-logo {
+    display: block;
+    width: 202px;
+    height: 68px;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  .logo-version {
+    font-size: 9px;
+    color: var(--vc-blue-deep);
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-left: auto;
+    background: linear-gradient(180deg, rgba(47,128,255,0.12), rgba(47,128,255,0.05));
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid rgba(47,128,255,0.28);
+    align-self: flex-start;
+  }
+
+  .url-bar {
+    font-size: 10px;
+    color: var(--vc-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 10px;
+    padding: 5px 8px;
+    background: var(--vc-bg-soft);
+    border-radius: 5px;
+    border: 1px solid var(--vc-line);
+  }
+
+  /* ── Body ── */
+  .body { padding: 14px 16px; }
+
+  /* ── Framework badges ── */
+  .fw-section { margin-bottom: 13px; }
+
+  .fw-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+    color: var(--vc-muted);
+    font-weight: 700;
+    margin-bottom: 7px;
+  }
+
+  .fw-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 22px;
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    border: 1px solid;
+  }
+
+  .badge-gsap    { background: #fff7e6; color: #b57708; border-color: #f2d69a; }
+  .badge-framer  { background: #f3f0ff; color: #6d3bd6; border-color: #d8ccf7; }
+  .badge-lottie  { background: #e9fbf2; color: #08935a; border-color: #b6ead0; }
+  .badge-three   { background: #eaf2ff; color: #1e63d6; border-color: #c2d8fb; }
+  .badge-css     { background: #fdeef5; color: #c02066; border-color: #f6c9dd; }
+  .badge-react   { background: #e8f6fe; color: #0a7bb5; border-color: #bde4f6; }
+  .badge-next    { background: #f2f4f7; color: #1a2333; border-color: #d7dde6; }
+  .badge-lenis   { background: #ecfbef; color: #1a8f3c; border-color: #bfe9c8; }
+  .badge-none    { background: var(--vc-bg-soft); color: var(--vc-muted); border-color: var(--vc-line); }
+
+  /* ── Options ── */
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 13px;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 11px;
+    background: #ffffff;
+    border: 1px solid var(--vc-line);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  }
+
+  .option:hover {
+    border-color: rgba(47,128,255,0.45);
+    background: var(--vc-bg-soft);
+    box-shadow: 0 2px 8px rgba(47,128,255,0.08);
+  }
+
+  .option-left { display: flex; align-items: center; gap: 9px; }
+
+  .option-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+    background: linear-gradient(145deg, rgba(47,128,255,0.14), rgba(47,128,255,0.05));
+    border: 1px solid rgba(47,128,255,0.18);
+  }
+
+  .option-title { font-size: 12px; font-weight: 600; color: var(--vc-ink); }
+  .option-sub   { font-size: 9px; color: var(--vc-muted); margin-top: 1px; }
+
+  /* ── Toggle ── */
+  .toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+  .toggle-bg {
+    position: absolute;
+    inset: 0;
+    background: #d3dae6;
+    border-radius: 9px;
+    transition: background 0.2s;
+    cursor: pointer;
+  }
+
+  .toggle-bg::after {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: #ffffff;
+    border-radius: 50%;
+    top: 3px;
+    left: 3px;
+    transition: all 0.2s;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+
+  .toggle input:checked + .toggle-bg { background: var(--vc-blue); }
+  .toggle input:checked + .toggle-bg::after { transform: translateX(16px); background: #ffffff; }
+
+  /* ── CTA Button ── */
+  .btn-capture {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(135deg, var(--vc-blue-bright) 0%, var(--vc-blue-deep) 55%, var(--vc-blue-dark) 100%);
+    border: 1px solid rgba(47,128,255,0.6);
+    border-radius: 9px;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.4px;
+    margin-bottom: 10px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 1px rgba(255,255,255,0.28), 0 5px 16px rgba(21,96,232,0.28);
+  }
+
+  .btn-capture::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.18), transparent 60%);
+    pointer-events: none;
+  }
+
+  .btn-capture:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: inset 0 1px rgba(255,255,255,0.3), 0 8px 24px rgba(21,96,232,0.38);
+    filter: brightness(1.05);
+  }
+  .btn-capture:active:not(:disabled) { transform: translateY(0); box-shadow: none; }
+  .btn-capture:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Progress ── */
+  .progress-wrap { display: none; margin-top: 10px; }
+  .progress-wrap.visible { display: block; }
+
+  .progress-bar-bg {
+    height: 3px;
+    background: var(--vc-bg-soft);
+    border: 1px solid var(--vc-line);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--vc-blue-deep), var(--vc-blue), var(--vc-blue-bright));
+    border-radius: 3px;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    width: 0%;
+  }
+
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .step-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--vc-muted);
+    transition: color 0.2s;
+  }
+
+  .step-item.active { color: var(--vc-blue-deep); }
+  .step-item.done   { color: var(--vc-blue); }
+
+  .step-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .step-item.active .step-dot { background: rgba(47,128,255,0.12); border-color: var(--vc-blue-deep); }
+  .step-item.done .step-dot   { background: rgba(47,128,255,0.14); border-color: var(--vc-blue); }
+
+  .progress-detail {
+    font-size: 10px;
+    color: var(--vc-muted);
+    text-align: center;
+    min-height: 14px;
+  }
+
+  /* ── Done ── */
+  .done-msg {
+    display: none;
+    padding: 10px 12px;
+    background: rgba(47,128,255,0.06);
+    border: 1px solid rgba(47,128,255,0.22);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--vc-blue-deep);
+    margin-top: 10px;
+    line-height: 1.5;
+  }
+  .done-msg.visible { display: block; }
+  .done-msg a { color: var(--vc-blue-deep); font-weight: 600; }
+
+  /* ── Error ── */
+  .error-msg {
+    display: none;
+    padding: 9px 11px;
+    background: rgba(239,68,68,0.06);
+    border: 1px solid rgba(239,68,68,0.2);
+    border-radius: 8px;
+    font-size: 10px;
+    color: #dc2626;
+    margin-top: 10px;
+  }
+  .error-msg.visible { display: block; }
+
+  /* ── Footer ── */
+  .divider {
+    height: 1px;
+    background: var(--vc-line);
+    margin: 10px 0;
+  }
+
+  .hint {
+    font-size: 9px;
+    color: var(--vc-muted);
+    text-align: center;
+    line-height: 1.5;
+    letter-spacing: 0.5px;
+  }
+
+  .hint strong {
+    color: var(--vc-blue-deep);
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <img class="brand-logo" src="assets/logo-vibeclone.png" alt="VibeCloner">
+    <span class="logo-version">v2.0</span>
+  </div>
+
+  <div class="url-bar" id="currentUrl">Loading...</div>
+</div>
+
+<div class="body">
+
+  <div class="fw-section">
+    <div class="fw-label">Detected frameworks</div>
+    <div class="fw-badges" id="fwBadges">
+      <span class="badge badge-none">Detecting...</span>
+    </div>
+  </div>
+
+  <div class="options">
+    <div class="option">
+      <div class="option-left">
+        <div class="option-icon">📸</div>
+        <div>
+          <div class="option-title">Section screenshots</div>
+          <div class="option-sub">Auto scroll-by-scroll capture</div>
+        </div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="toggleScreenshots" checked>
+        <span class="toggle-bg"></span>
+      </label>
+    </div>
+
+    <div class="option">
+      <div class="option-left">
+        <div class="option-icon">🎨</div>
+        <div>
+          <div class="option-title">CSS + Animations</div>
+          <div class="option-sub">Keyframes, variables, transitions</div>
+        </div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="toggleCSS" checked>
+        <span class="toggle-bg"></span>
+      </label>
+    </div>
+
+    <div class="option">
+      <div class="option-left">
+        <div class="option-icon">🏗️</div>
+        <div>
+          <div class="option-title">Deep DOM capture</div>
+          <div class="option-sub">Full structure with computed styles</div>
+        </div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="toggleDOM" checked>
+        <span class="toggle-bg"></span>
+      </label>
+    </div>
+
+    <div class="option">
+      <div class="option-left">
+        <div class="option-icon">🎬</div>
+        <div>
+          <div class="option-title">Record animations</div>
+          <div class="option-sub">Video of scroll interactions</div>
+        </div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="toggleVideo">
+        <span class="toggle-bg"></span>
+      </label>
+    </div>
+  </div>
+
+  <button class="btn-capture" id="btnCapture">
+    ⚡ Capture &amp; Export ZIP
+  </button>
+  <button class="btn-capture" id="btnCancel" hidden style="margin-top:8px;background:#551b1b;color:#fff;border-color:#8f3030">
+    Cancel capture
+  </button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar-bg">
+      <div class="progress-bar-fill" id="progressFill"></div>
+    </div>
+    <div class="step-list" id="stepList">
+      <div class="step-item" data-step="capture">
+        <span class="step-dot">○</span>
+        <span>DOM, CSS &amp; animations</span>
+      </div>
+      <div class="step-item" data-step="screenshots">
+        <span class="step-dot">○</span>
+        <span>Section screenshots</span>
+      </div>
+      <div class="step-item" data-step="zip">
+        <span class="step-dot">○</span>
+        <span>Building ZIP package</span>
+      </div>
+      <div class="step-item" data-step="download">
+        <span class="step-dot">○</span>
+        <span>Download</span>
+      </div>
+    </div>
+    <div class="progress-detail" id="progressDetail"></div>
+  </div>
+
+  <div class="done-msg" id="doneMsg">
+    ✅ ZIP ready!
+    <a id="manualDownload" href="#" style="display:none"> Click here to download manually.</a>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="divider"></div>
+  <div class="hint">Navigate to a page and click <strong>Capture</strong></div>
+
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
