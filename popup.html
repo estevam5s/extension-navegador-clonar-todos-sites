@@ -437,6 +437,29 @@
         <span class="toggle-bg"></span>
       </label>
     </div>
+
+    <div class="option">
+      <div class="option-left">
+        <div class="option-icon">🌐</div>
+        <div>
+          <div class="option-title">Crawl full site</div>
+          <div class="option-sub">Capture all internal pages</div>
+        </div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="toggleFullSite">
+        <span class="toggle-bg"></span>
+      </label>
+    </div>
+  </div>
+
+  <div id="crawlOptions" style="display:none;margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--vc-muted);padding:6px 11px;background:var(--vc-bg-soft);border:1px solid var(--vc-line);border-radius:7px">
+      <span>Max pages</span>
+      <input type="number" id="maxPages" value="30" min="2" max="200"
+        style="width:52px;padding:3px 5px;border:1px solid var(--vc-line);border-radius:4px;font-size:11px;text-align:center;background:#fff">
+      <span style="margin-left:auto;font-size:9px;opacity:0.7">BFS from current page</span>
+    </div>
   </div>
 
   <button class="btn-capture" id="btnCapture">
@@ -458,6 +481,10 @@
       <div class="step-item" data-step="screenshots">
         <span class="step-dot">○</span>
         <span>Section screenshots</span>
+      </div>
+      <div class="step-item" data-step="crawl" id="stepCrawl" style="display:none">
+        <span class="step-dot">○</span>
+        <span>Crawling site pages</span>
       </div>
       <div class="step-item" data-step="zip">
         <span class="step-dot">○</span>

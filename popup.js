@@ -141,11 +141,19 @@ async function detectFrameworks(tabId) {
 async function startCapture() {
   const btn = document.getElementById('btnCapture');
   const withVideo = document.getElementById('toggleVideo').checked;
+  const fullSite = document.getElementById('toggleFullSite').checked;
+  const maxPages = parseInt(document.getElementById('maxPages').value, 10) || 30;
   const options = {
     screenshots: document.getElementById('toggleScreenshots').checked,
     css: document.getElementById('toggleCSS').checked,
     dom: document.getElementById('toggleDOM').checked,
+    fullSite,
+    maxPages: Math.min(Math.max(2, maxPages), 200),
   };
+
+  if (fullSite) {
+    document.getElementById('stepCrawl').style.display = '';
+  }
 
   btn.disabled = true;
 
@@ -214,6 +222,7 @@ async function openDownloadFallback(e, sessionId) {
 const STEP_LABELS = {
   capture:     'Capturing DOM & animations...',
   screenshots: 'Taking section screenshots...',
+  crawl:       'Crawling site pages...',
   zip:         'Building ZIP package...',
   download:    'Starting download...',
   done:        'ZIP ready!',
@@ -240,16 +249,24 @@ function updateProgress(pct, step, detail) {
   document.getElementById('progressFill').style.width = pct + '%';
   if (detail) document.getElementById('progressDetail').textContent = detail;
 
-  const order = ['capture', 'screenshots', 'zip', 'download'];
+  const order = ['capture', 'screenshots', 'crawl', 'zip', 'download'];
   const current = order.indexOf(step);
 
-  document.querySelectorAll('.step-item').forEach((el, i) => {
+  if (step === 'crawl') {
+    const crawlStep = document.getElementById('stepCrawl');
+    if (crawlStep) crawlStep.style.display = '';
+  }
+
+  document.querySelectorAll('.step-item').forEach(el => {
+    const stepName = el.dataset.step;
+    const stepIdx = order.indexOf(stepName);
     el.classList.remove('active', 'done');
     const dot = el.querySelector('.step-dot');
-    if (i < current) {
+    if (stepIdx < 0) return;
+    if (stepIdx < current) {
       el.classList.add('done');
       dot.textContent = '✓';
-    } else if (i === current) {
+    } else if (stepIdx === current) {
       el.classList.add('active');
       dot.textContent = '●';
     } else {
@@ -283,6 +300,16 @@ function setupListeners() {
     document.getElementById('btnCancel').hidden = true;
     document.getElementById('btnCapture').disabled = false;
     showError('Capture cancelled');
+  });
+
+  const fullSiteToggle = document.getElementById('toggleFullSite');
+  const crawlOpts = document.getElementById('crawlOptions');
+  const captureBtn = document.getElementById('btnCapture');
+  fullSiteToggle.addEventListener('change', () => {
+    crawlOpts.style.display = fullSiteToggle.checked ? '' : 'none';
+    captureBtn.textContent = fullSiteToggle.checked
+      ? '🌐 Crawl Site & Export ZIP'
+      : '⚡ Capture & Export ZIP';
   });
 }
 

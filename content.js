@@ -1218,6 +1218,34 @@
       return true;
     }
 
+    if (msg.action === 'discoverLinks') {
+      const origin = msg.origin;
+      const navLinks = new Set();
+      const bodyLinks = new Set();
+      const SKIP_EXT = /\.(pdf|zip|rar|7z|tar|gz|jpg|jpeg|png|gif|svg|webp|avif|ico|mp4|mp3|wav|ogg|doc|docx|xls|xlsx|ppt|pptx|exe|dmg|iso|css|js|mjs|woff2?|ttf|otf|eot|map|json|xml|rss|atom)$/i;
+
+      document.querySelectorAll('a[href]').forEach(a => {
+        try {
+          const href = a.href;
+          if (!href || /^(mailto:|tel:|javascript:|data:|blob:|#)/i.test(href)) return;
+          const u = new URL(href, location.href);
+          if (u.origin !== origin) return;
+          if (SKIP_EXT.test(u.pathname)) return;
+          u.hash = '';
+          const url = u.href;
+          const inNav = !!a.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="contentinfo"]');
+          if (inNav) navLinks.add(url); else bodyLinks.add(url);
+        } catch {}
+      });
+
+      const nav = [...navLinks];
+      const body = [...bodyLinks].filter(u => !navLinks.has(u));
+      nav.sort((a, b) => new URL(a).pathname.split('/').length - new URL(b).pathname.split('/').length);
+      body.sort((a, b) => new URL(a).pathname.split('/').length - new URL(b).pathname.split('/').length);
+      sendResponse({ success: true, links: [...nav, ...body] });
+      return false;
+    }
+
     return true;
   });
 })();

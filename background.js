@@ -521,6 +521,102 @@ async function captureResponsiveVariants(sessionId, url) {
   return variants;
 }
 
+// ─── Site Crawler ────────────────────────────────────────────────────────────
+
+function normalizeUrl(url) {
+  try {
+    const u = new URL(url);
+    u.hash = '';
+    if (u.pathname !== '/' && u.pathname.endsWith('/')) u.pathname = u.pathname.slice(0, -1);
+    u.searchParams.sort();
+    return u.href;
+  } catch { return url; }
+}
+
+function routeSlug(url) {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/^\/|\/$/g, '') || 'index';
+    return path.replace(/\//g, '--').replace(/[^a-z0-9_.-]/gi, '_').substring(0, 80);
+  } catch { return 'page'; }
+}
+
+async function discoverPageLinks(tabId, origin) {
+  const result = await sendTabMessage(tabId, { action: 'discoverLinks', origin });
+  return result?.success ? (result.links || []) : [];
+}
+
+async function captureSubPage(tabId, url, sessionId) {
+  await ensureContentScript(tabId);
+  const pageRuntime = await getPageRuntimeSnapshot(tabId);
+  const captureResult = await sendTabMessage(tabId, {
+    action: 'capture', pageRuntime, sessionId,
+  });
+  if (!captureResult?.success) throw new Error(captureResult?.error || 'Sub-page capture failed');
+
+  const tab = await chrome.tabs.get(tabId);
+  let screenshot = null;
+  try {
+    screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
+  } catch {}
+
+  return { data: captureResult.data, screenshot, url };
+}
+
+async function crawlSite(startTabId, startUrl, sessionId, maxPages, onProgress) {
+  const origin = new URL(startUrl).origin;
+  const visited = new Set([normalizeUrl(startUrl)]);
+  const queue = [];
+  const captures = [];
+
+  const startLinks = await discoverPageLinks(startTabId, origin);
+  for (const link of startLinks) {
+    const norm = normalizeUrl(link);
+    if (!visited.has(norm)) { visited.add(norm); queue.push(norm); }
+  }
+
+  if (queue.length === 0) return captures;
+
+  const win = await chrome.windows.create({
+    url: 'about:blank', type: 'popup', focused: false, width: 1440, height: 900,
+  });
+  const crawlTabId = win.tabs?.[0]?.id;
+
+  try {
+    let count = 0;
+    while (queue.length > 0 && count < maxPages - 1) {
+      await assertSessionRunning(sessionId);
+      const url = queue.shift();
+      count++;
+      onProgress(count, Math.min(queue.length + count, maxPages - 1), url);
+
+      try {
+        await chrome.tabs.update(crawlTabId, { url });
+        await waitForTabComplete(crawlTabId, 30_000).catch(() => {});
+        await sleep(1_500);
+
+        const capture = await captureSubPage(crawlTabId, url, sessionId);
+        captures.push(capture);
+
+        const newLinks = await discoverPageLinks(crawlTabId, origin);
+        for (const link of newLinks) {
+          const norm = normalizeUrl(link);
+          if (!visited.has(norm)) { visited.add(norm); queue.push(norm); }
+        }
+      } catch (e) {
+        console.warn(`[PageCloner] Failed to capture ${url}:`, e.message);
+        captures.push({ url, error: e.message, screenshot: null, data: null });
+      }
+    }
+  } finally {
+    await chrome.windows.remove(win.id).catch(() => {});
+  }
+
+  return captures;
+}
+
+// ─── Visual validation helpers ───────────────────────────────────────────────
+
 async function captureHtmlScreenshot(html, width, height, sharedTabId) {
   const ownTab = !sharedTabId;
   let tabId = sharedTabId;
@@ -1230,7 +1326,7 @@ async function ensureContentScript(tabId) {
 
 // ─── PROMPT.md generator ──────────────────────────────────────────────────────
 
-function generatePrompt(data, hasVideo) {
+function generatePrompt(data, hasVideo, subPages = []) {
   const { meta, layout, frameworks, animations, assets, reconstructionPlan, typography, colorPalette, css } = data;
 
   const fwList = Object.entries(frameworks)
@@ -1449,7 +1545,49 @@ npm run start
 3. Test at ${layout.viewport.width}×${layout.viewport.height}px (original resolution) first
 4. Add responsive CSS for breakpoints: ${breakpoints}
 5. Background color of page: \`${layout.bodyBg}\`
+${(() => {
+  const captured = subPages.filter(p => p.data);
+  if (!captured.length) return '';
+  return `
+---
+
+## Additional Pages Captured (Full Site Crawl)
+
+This ZIP contains **${captured.length} additional page(s)** from the same site.
+Reconstruct each page as a separate route in your app. Use \`sitemap.json\` for the full route map.
+
+| Route | Title | Folder |
+|---|---|---|
+${captured.map(p => {
+  const slug = routeSlug(p.url);
+  const path = new URL(p.url).pathname || '/';
+  const title = p.data?.meta?.title || path;
+  return `| \`${path}\` | ${title} | \`pages/${slug}/\` |`;
+}).join('\n')}
+
+Each page folder contains:
+- \`page.html\` — Full HTML
+- \`dom.json\` — Complete DOM tree with computed styles
+- \`css.json\` — CSS rules, keyframes, custom properties
+- \`layout.json\` — Viewport, page size, body background
+- \`assets.json\` — Images, fonts, SVGs, videos
+- \`typography.json\` — Heading and body type styles
+- \`color-palette.json\` — Top colors
+- \`grid-system.json\` — Grid and flexbox containers
+- \`reconstruction-plan.json\` — Sections, stack, dependencies
+- \`frameworks.json\` — Detected frameworks
+- \`screenshot.jpg\` — Visual reference
+
+### Multi-page Reconstruction Instructions
+
+1. Create a **shared layout** (header, footer, nav) from the main page
+2. Create a **route per captured page** (e.g., \`/blog\`, \`/about\`, \`/contact\`)
+3. Each route's DOM and styles are in its \`pages/\` folder
+4. Reuse the main page's **global CSS** (\`css/original.css\`) across all routes
+5. Page-specific styles come from each page's \`css.json\`
+6. Use \`sitemap.json\` to configure your router with all discovered routes
 `;
+})()}`;
 }
 
 // ─── Download helpers ─────────────────────────────────────────────────────────
@@ -1653,6 +1791,20 @@ async function handleCapture(msg, sendResponse) {
       ? await (notifySessionProgress(sessionId, 'zip', 77, 'Rendering static clone for visual comparison...'), validateCloneVisuals(buildHTMLSnapshot(d).replace('</head>', `<style>${cloneCss}</style></head>`), responsiveVariants))
       : { files: [], report: { overallSimilarity: null, viewportResults: [], checkpointResults: [], missingAssets: [], layoutDifferences: [], fontDifferences: [], recommendations: [], limitation: 'Responsive capture disabled by default.' } };
 
+    // Step 7.5 — crawl site pages (full-site mode)
+    let subPageCaptures = [];
+    if (options.fullSite) {
+      const maxPages = Math.min(Math.max(2, options.maxPages || 30), 200);
+      notifySessionProgress(sessionId, 'crawl', 75, 'Discovering site pages...');
+      subPageCaptures = await crawlSite(tabId, d.meta.url, sessionId, maxPages, (current, total, url) => {
+        const pct = 75 + Math.round((current / Math.max(total, 1)) * 5);
+        const shortUrl = url.replace(/^https?:\/\/[^/]+/, '') || '/';
+        notifySessionProgress(sessionId, 'crawl', Math.min(pct, 80), `Page ${current}/${total}: ${shortUrl}`);
+      });
+      const captured = subPageCaptures.filter(c => c.data).length;
+      notifySessionProgress(sessionId, 'crawl', 80, `Crawled ${captured} page${captured !== 1 ? 's' : ''}`);
+    }
+
     // Step 8 — assemble ZIP
     notifySessionProgress(sessionId, 'zip', 80, 'Building ZIP package...');
     const enc   = new TextEncoder();
@@ -1755,6 +1907,50 @@ async function handleCapture(msg, sendResponse) {
       limitations: assetManifest.failures,
     }, null, 2)) });
 
+    // Sub-pages (full site crawl)
+    if (subPageCaptures.length > 0) {
+      const capturedCount = subPageCaptures.filter(c => c.data).length;
+      const mainPath = new URL(d.meta.url).pathname;
+      const sitemap = {
+        mainPage: { url: d.meta.url, title: d.meta.title, path: mainPath, folder: '(root — html/, analysis/, css/)' },
+        pages: [],
+        crawledAt: new Date().toISOString(),
+        capturedSubPages: capturedCount,
+        totalPages: capturedCount + 1,
+        totalPagesNote: `${capturedCount} sub-pages + 1 main page`,
+        maxPagesRequested: options.maxPages || 30,
+      };
+
+      for (const capture of subPageCaptures) {
+        const slug = routeSlug(capture.url);
+        sitemap.pages.push({
+          url: capture.url,
+          slug,
+          title: capture.data?.meta?.title || capture.url,
+          status: capture.data ? 'captured' : 'failed',
+          error: capture.error || null,
+        });
+
+        if (!capture.data) continue;
+        const prefix = `pages/${slug}`;
+        files.push({ name: `${prefix}/page.html`, data: enc.encode(buildHTMLSnapshot(capture.data)) });
+        files.push({ name: `${prefix}/dom.json`, data: enc.encode(JSON.stringify(capture.data.dom, null, 2)) });
+        files.push({ name: `${prefix}/css.json`, data: enc.encode(JSON.stringify(capture.data.css, null, 2)) });
+        files.push({ name: `${prefix}/layout.json`, data: enc.encode(JSON.stringify(capture.data.layout, null, 2)) });
+        files.push({ name: `${prefix}/assets.json`, data: enc.encode(JSON.stringify(capture.data.assets, null, 2)) });
+        files.push({ name: `${prefix}/typography.json`, data: enc.encode(JSON.stringify(capture.data.typography, null, 2)) });
+        files.push({ name: `${prefix}/color-palette.json`, data: enc.encode(JSON.stringify(capture.data.colorPalette, null, 2)) });
+        files.push({ name: `${prefix}/grid-system.json`, data: enc.encode(JSON.stringify(capture.data.gridSystem, null, 2)) });
+        files.push({ name: `${prefix}/reconstruction-plan.json`, data: enc.encode(JSON.stringify(capture.data.reconstructionPlan, null, 2)) });
+        files.push({ name: `${prefix}/frameworks.json`, data: enc.encode(JSON.stringify(capture.data.frameworks, null, 2)) });
+        if (capture.screenshot) {
+          files.push({ name: `${prefix}/screenshot.jpg`, data: base64ToUint8Array(capture.screenshot) });
+        }
+      }
+
+      files.push({ name: 'sitemap.json', data: enc.encode(JSON.stringify(sitemap, null, 2)) });
+    }
+
     // Video report
     files.push({ name: 'metadata/video-report.json', data: enc.encode(JSON.stringify(videoReport, null, 2)) });
     files.push({ name: 'media/hls-dash-manifest.json', data: enc.encode(JSON.stringify(streamingManifest, null, 2)) });
@@ -1795,8 +1991,8 @@ async function handleCapture(msg, sendResponse) {
 
     // PROMPT.md + README.md
     notifySessionProgress(sessionId, 'zip', 88, 'Generating AI prompt...');
-    files.push({ name: 'PROMPT.md', data: enc.encode(generatePrompt(d, hasRecording)) });
-    files.push({ name: 'README.md', data: enc.encode(buildReadme(d, checkpoints.length, hasRecording)) });
+    files.push({ name: 'PROMPT.md', data: enc.encode(generatePrompt(d, hasRecording, subPageCaptures)) });
+    files.push({ name: 'README.md', data: enc.encode(buildReadme(d, checkpoints.length, hasRecording, subPageCaptures)) });
     files.push({ name: 'limitations.json', data: enc.encode(JSON.stringify({
       sessionId,
       protectedAssets: assetManifest.failures,
@@ -1903,12 +2099,14 @@ ${(data.dom?.children || []).map(domNodeToHtml).join('\n')}
 
 // ─── README builder ───────────────────────────────────────────────────────────
 
-function buildReadme(data, screenshotCount, hasVideo) {
+function buildReadme(data, screenshotCount, hasVideo, subPages = []) {
+  const capturedSubPages = subPages.filter(p => p.data);
   return `# Page Cloner AI — ${data.meta.title}
 
 **Source:** ${data.meta.url}
 **Captured:** ${data.meta.capturedAt}
 **Tool:** ${data.meta.tool}
+${capturedSubPages.length ? `**Full site crawl:** ${capturedSubPages.length + 1} pages captured` : ''}
 
 ---
 
@@ -1919,7 +2117,6 @@ function buildReadme(data, screenshotCount, hasVideo) {
 3. Paste the contents of \`PROMPT.md\` into the chat
 4. Attach the JSON files and screenshots folder
 ${hasVideo ? '5. Mention `recording.webm` in your prompt for animation reference\n' : ''}
-
 ---
 
 ## Package contents
@@ -1943,8 +2140,9 @@ ${hasVideo ? '5. Mention `recording.webm` in your prompt for animation reference
 | \`assets/assets-data.json\` | Fonts, images, SVGs, videos |
 | \`metadata/page-info.json\` | URL, viewport, meta tags, frameworks |
 | \`screenshots/\` | ${screenshotCount} visual reference screenshots |
-${hasVideo ? '| `recording.webm` | Full animation recording |\n' : ''}
-
+${hasVideo ? '| `recording.webm` | Full animation recording |\n' : ''}${capturedSubPages.length ? `| \`sitemap.json\` | Route map of all captured pages |
+| \`pages/*/\` | ${capturedSubPages.length} additional page captures |
+` : ''}
 ---
 
 ## Detected frameworks
@@ -1954,7 +2152,19 @@ ${Object.entries(data.frameworks || {}).filter(([,v]) => v).map(([k,v]) =>
 ).join('\n') || '- No framework detected'}
 
 ---
+${capturedSubPages.length ? `
+## Captured Pages
 
+| # | Route | Title |
+|---|---|---|
+| 1 | \`/\` (main) | ${data.meta.title} |
+${capturedSubPages.map((p, i) => {
+  const path = (() => { try { return new URL(p.url).pathname; } catch { return p.url; } })();
+  return `| ${i + 2} | \`${path}\` | ${p.data?.meta?.title || path} |`;
+}).join('\n')}
+
+---
+` : ''}
 ## Known limitations
 
 | Technology | Capture | Notes |
